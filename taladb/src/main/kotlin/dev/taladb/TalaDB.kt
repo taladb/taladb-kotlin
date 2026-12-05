@@ -28,7 +28,8 @@ import kotlinx.serialization.serializer
  * function that runs on the dispatcher given to [open], so it is safe to call
  * from the main thread.
  *
- * Call [close] when done. Operations already running finish first; any call
+ * Call [close] when done, or [closeChecked] to learn whether the final flush
+ * of batched writes failed. Operations already running finish first; any call
  * after that throws [IllegalStateException].
  */
 public class TalaDB private constructor(
@@ -101,21 +102,69 @@ public class TalaDB private constructor(
      * Close the database. Waits for running operations to finish; idempotent.
      * Blocks the calling thread for that wait, so prefer calling it off the
      * main thread if operations may be in flight.
+     *
+     * Never throws. With `flushEveryWrite = false`, closing runs a final
+     * flush, and if that flush fails, writes made since the last successful
+     * [flush] can be lost without notice. Call [closeChecked] instead to
+     * learn of that failure.
      */
     override fun close() {
+        try {
+            closeChecked()
+        } catch (ignored: TalaDBException) {
+            // close() keeps its 0.2 contract and stays silent; closeChecked()
+            // is how a caller asks for the close-time error.
+        }
+    }
+
+    /**
+     * Close the database like [close], and throw if the close itself fails.
+     *
+     * With `flushEveryWrite = false`, closing runs a final flush of batched
+     * writes, and this is the only way to learn that it failed. With the
+     * default `flushEveryWrite = true`, every write was already synced and
+     * a failure here is unlikely.
+     *
+     * The database is closed whether or not this throws: [isClosed] is
+     * `true`, later operations throw [IllegalStateException], and a further
+     * [close] or [closeChecked] does nothing. Live queries end as with [close].
+     * Already closed, it returns without doing anything.
+     *
+     * @throws TalaDBException if the engine reported a failure while closing,
+     *   usually with code [TalaDBException.STORAGE]. Writes made since the
+     *   last successful [flush] may not be on disk.
+     */
+    public fun closeChecked() {
         lock.write {
-            if (handle != 0L) {
+            val pointer = handle
+            if (pointer == 0L) return
+            // Cleared before anything that can throw, so no exception leaves
+            // the freed handle reachable: a second close finds 0 and returns
+            // instead of freeing it again.
+            handle = 0L
+            try {
                 val open = synchronized(watches) { watches.toList().also { watches.clear() } }
                 // Stop every live query before waiting on any: each then waits
                 // only for the poll already in flight, so close() takes at
                 // most one poll however many are open.
                 open.forEach { it.closing = true }
                 open.forEach { it.close() }
-                Native.close(handle)
-                handle = 0L
+            } finally {
+                nativeClose(pointer)
             }
         }
     }
+
+    /**
+     * Frees the native handle and throws its close-time error. A seam for
+     * tests only, which wrap it to count calls or to simulate a failed close;
+     * production code never reassigns it. Synthetic accessors keep it out of
+     * reach of Java callers, which do not see Kotlin's `internal`.
+     */
+    @Volatile
+    @get:JvmSynthetic
+    @set:JvmSynthetic
+    internal var nativeClose: (Long) -> Unit = { Native.close(it) }
 
     // -- Live queries (used by TalaCollection.watch) ---------------------------
 
@@ -277,7 +326,13 @@ public class TalaDB private constructor(
                     db.setUserVersion(migration.version)
                 }
             } catch (e: Throwable) {
-                db.close()
+                // The migration's error stays the one thrown; a failed close
+                // rides along as suppressed rather than replacing it.
+                try {
+                    db.closeChecked()
+                } catch (closeError: Throwable) {
+                    e.addSuppressed(closeError)
+                }
                 throw e
             }
             return db

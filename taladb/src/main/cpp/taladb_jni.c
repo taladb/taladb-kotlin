@@ -213,9 +213,15 @@ JNIEXPORT jlong JNICALL Java_dev_taladb_Native_open(
     return (jlong)(intptr_t)h;
 }
 
+/* Frees the handle, then throws TalaDBException if the close itself failed —
+ * under eventual durability, the final flush. taladb_close frees the handle
+ * either way and clears this thread's error slot before it starts, so a
+ * non-NULL taladb_last_error() read here, before any other taladb_* call,
+ * describes this close and nothing earlier. */
 JNIEXPORT void JNICALL Java_dev_taladb_Native_close(JNIEnv *env, jobject self, jlong h) {
-    (void)env; (void)self;
+    (void)self;
     taladb_close(handle_of(h));
+    if (taladb_last_error() != NULL) throw_last_error(env, "close failed");
 }
 
 /* ------------------------------------------------------------------------- */

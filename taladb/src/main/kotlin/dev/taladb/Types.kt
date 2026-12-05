@@ -18,7 +18,9 @@ import kotlinx.serialization.json.putJsonObject
  *   wrong one, throws [TalaDBException].
  * @property flushEveryWrite `true` (the default) fsyncs every write, so an
  *   acknowledged write survives a crash. `false` batches commits for higher
- *   write throughput; call [TalaDB.flush] to force a durable sync.
+ *   write throughput; call [TalaDB.flush] to force a durable sync. Closing
+ *   flushes too, and only [TalaDB.closeChecked] reports if that final flush
+ *   fails — [TalaDB.close] does not.
  */
 public class TalaDBConfig(
     public val passphrase: String? = null,
@@ -72,7 +74,11 @@ public data class HnswOptions(
     internal fun toJson(): JsonObject = TalaJson.encodeToJsonElement(serializer(), this).jsonObject
 }
 
-/** BM25 parameters for [TalaCollection.searchText] and [TalaCollection.hybridSearch]. `null` keeps the engine default. */
+/**
+ * BM25 parameters for [TalaCollection.searchText] and
+ * [TalaCollection.hybridSearch]. `null` keeps the engine default. [k1] and [b]
+ * must be finite: JSON has no NaN or infinity.
+ */
 public data class Bm25Options(
     val k1: Double? = null,
     val b: Double? = null,
@@ -82,14 +88,20 @@ public data class Bm25Options(
      * keeps the engine default, which is on; `false` searches every word.
      */
     val stopwords: Boolean? = null,
-)
+) {
+    init {
+        requireFinite("k1", k1)
+        requireFinite("b", b)
+    }
+}
 
 /**
  * Reciprocal rank fusion parameters for [TalaCollection.hybridSearch]. `null`
- * keeps the engine default.
+ * keeps the engine default. [rrfK], [textWeight] and [vectorWeight] must be
+ * finite.
  *
  * @property candidates How many results each of the text and vector searches
- *   contributes before fusion.
+ *   contributes before fusion. Must not be negative.
  */
 public data class HybridOptions(
     val rrfK: Double? = null,
@@ -98,6 +110,13 @@ public data class HybridOptions(
     val candidates: Int? = null,
     val bm25: Bm25Options = Bm25Options(),
 ) {
+    init {
+        requireFinite("rrfK", rrfK)
+        requireFinite("textWeight", textWeight)
+        requireFinite("vectorWeight", vectorWeight)
+        require(candidates == null || candidates >= 0) { "candidates must not be negative" }
+    }
+
     internal fun toJson(): JsonObject =
         buildJsonObject {
             rrfK?.let { put("rrfK", it) }
@@ -108,6 +127,18 @@ public data class HybridOptions(
             bm25.b?.let { put("b", it) }
             bm25.stopwords?.let { put("stopwords", it) }
         }
+}
+
+/**
+ * A NaN or infinite option would be written as a bare `NaN`/`Infinity` token,
+ * which is not JSON, and fail inside the engine; refuse it here instead, with
+ * the [IllegalArgumentException] the package's other argument checks throw.
+ */
+private fun requireFinite(
+    name: String,
+    value: Double?,
+) {
+    require(value == null || value.isFinite()) { "$name must be finite, got $value" }
 }
 
 internal fun Bm25Options.toJson(): JsonObject =

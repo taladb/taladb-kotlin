@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-05
+
+- Built on TalaDB engine v0.13.4, a reliability release. It fixes index operations that could act on another collection's index, makes writers take turns again, and stops long-running processes from running out of table names after many HNSW rebuilds. With two or more concurrent writers under `flushEveryWrite = false`, total write throughput is back at 0.13.1 levels, lower than in 0.2.3. No storage format or C ABI change (ABI 2); no index rebuild needed. Details: [engine changelog](https://github.com/taladb/taladb/blob/main/CHANGELOG.md#0134--2026-12-05).
+- New: `TalaDB.closeChecked()`. With `flushEveryWrite = false`, closing runs a final flush of batched writes; if that flush fails, `closeChecked()` throws `TalaDBException` with the engine's code (usually `STORAGE`) and message. The database is closed either way: `isClosed` is `true`, later calls throw `IllegalStateException`, and closing again does nothing.
+- `close()` is unchanged: it still never throws, so it does not report a failed final flush. Use `closeChecked()`, or call `flush()` before `close()`, when batched writes must be on disk.
+- If a migration fails and closing the database then fails too, `TalaDB.open` still throws the migration's error, with the close error attached as suppressed.
+- `HybridOptions` refuses a negative `candidates`, and `HybridOptions` and `Bm25Options` refuse NaN or infinite numbers, with `IllegalArgumentException` at construction. Engine v0.13.4 rejects a negative `candidates` (0.13.3 ignored it), and a NaN or infinity was never valid JSON. Valid options behave as before.
+
 ## 0.2.3 — 2026-11-21
 
 - Built on TalaDB engine v0.13.3. That engine release fixes React Native on iOS only: the core engine, its Android build and the C ABI are unchanged, so this release behaves like 0.2.2. No API or storage format change; no index rebuild needed. Details: [engine changelog](https://github.com/taladb/taladb/blob/main/CHANGELOG.md#0133--2026-11-21).
