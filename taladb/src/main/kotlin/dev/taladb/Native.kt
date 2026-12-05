@@ -52,6 +52,11 @@ internal object Native {
     /** Returns a non-zero handle. `config` may be null for defaults. */
     external fun open(path: ByteArray, config: ByteArray?): Long
 
+    /**
+     * Frees [handle] — always, even when it then throws. Throws
+     * [TalaDBException] if the close itself failed, which under eventual
+     * durability means the final flush. Never call it twice for one handle.
+     */
     external fun close(handle: Long)
 
     /** Runs a dispatch-table operation; `args` is a JSON array. */
