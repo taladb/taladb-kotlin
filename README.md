@@ -20,7 +20,7 @@ built with this package.
 
 ```kotlin
 dependencies {
-    implementation("dev.taladb:taladb-android:0.2.3")
+    implementation("dev.taladb:taladb-android:0.3.0")
 }
 ```
 
@@ -143,6 +143,30 @@ val db = TalaDB.open(file, migrations = listOf(
 Pending migrations run in version order at open. The stored version advances
 after each one, so a failure resumes from the failed migration on the next
 open. Write migrations so they are safe to run again.
+
+### Closing
+
+`close()` waits for running operations, ends live queries and frees the
+database. It never throws, and calling it again does nothing.
+
+With `TalaDBConfig(flushEveryWrite = false)`, writes are batched and closing
+runs a final flush. `close()` does not report if that flush fails, and writes
+since the last successful `flush()` can then be lost. To find out, call
+`closeChecked()`:
+
+```kotlin
+try {
+    db.closeChecked()
+} catch (e: TalaDBException) {
+    // Usually e.code == TalaDBException.STORAGE. Recent writes may not be on disk.
+}
+```
+
+The database is closed even when `closeChecked()` throws, so do not retry
+the close. To keep the batched writes, reopen the database and write them
+again. Under the default `flushEveryWrite = true`, every write is synced
+before it returns, so writes that returned are already on disk, whatever the
+close reports.
 
 ### Vector search, in depth
 
