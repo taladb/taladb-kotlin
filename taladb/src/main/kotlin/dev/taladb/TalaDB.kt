@@ -47,7 +47,7 @@ public class TalaDB private constructor(
     // rather than leaving the file held until each collector next wakes.
     private val watches = HashSet<LiveQuery>()
 
-    /** `true` once [close] has run. */
+    /** `true` once [close] or [closeChecked] has run, even if [closeChecked] threw. */
     public val isClosed: Boolean
         get() = lock.read { handle == 0L }
 
@@ -142,6 +142,7 @@ public class TalaDB private constructor(
             // the freed handle reachable: a second close finds 0 and returns
             // instead of freeing it again.
             handle = 0L
+            var failure: Throwable? = null
             try {
                 val open = synchronized(watches) { watches.toList().also { watches.clear() } }
                 // Stop every live query before waiting on any: each then waits
@@ -149,9 +150,20 @@ public class TalaDB private constructor(
                 // most one poll however many are open.
                 open.forEach { it.closing = true }
                 open.forEach { it.close() }
-            } finally {
-                nativeClose(pointer)
+            } catch (e: Throwable) {
+                failure = e
             }
+            // The handle is freed even if a live query failed to close. That
+            // earlier failure stays the one thrown, with the close error
+            // suppressed on it, so close() cannot swallow it with the close
+            // error.
+            try {
+                nativeClose(pointer)
+            } catch (e: Throwable) {
+                if (failure == null) throw e
+                failure.addSuppressed(e)
+            }
+            failure?.let { throw it }
         }
     }
 

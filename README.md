@@ -212,7 +212,7 @@ own query embeddings. Use it to tune `efSearch` and the graph options.
       if (e.code == TalaDBException.ENCRYPTION) showWrongPassphrase() else throw e
   }
   ```
-- **Closing**: `close()` waits for running operations and is idempotent.
+- **Closing**: `close()` waits for running operations and is idempotent. `closeChecked()` does the same and also reports a failed final flush; see [Closing](#closing).
 
 ## API reference
 
