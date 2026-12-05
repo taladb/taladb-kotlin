@@ -6,7 +6,7 @@
 - New: `TalaDB.closeChecked()`. With `flushEveryWrite = false`, closing runs a final flush of batched writes; if that flush fails, `closeChecked()` throws `TalaDBException` with the engine's code (usually `STORAGE`) and message. The database is closed either way: `isClosed` is `true`, later calls throw `IllegalStateException`, and closing again does nothing.
 - `close()` is unchanged: it still never throws, so it does not report a failed final flush. Use `closeChecked()`, or call `flush()` before `close()`, when batched writes must be on disk.
 - If a migration fails and closing the database then fails too, `TalaDB.open` still throws the migration's error, with the close error attached as suppressed.
-- `HybridOptions` refuses a negative `candidates`, and `HybridOptions` and `Bm25Options` refuse NaN or infinite numbers, with `IllegalArgumentException` at construction. Engine v0.13.4 rejects a negative `candidates` (0.13.3 ignored it), and a NaN or infinity was never valid JSON. Valid options behave as before.
+- **Behavior change:** `HybridOptions` refuses a negative `candidates`, and `HybridOptions` and `Bm25Options` refuse NaN or infinite numbers. They throw `IllegalArgumentException` when the options object is constructed, even if it is never used. In 0.2.3, a negative `candidates` was ignored, and a NaN or infinity anywhere in `HybridOptions` made `hybridSearch` silently ignore all of its options and use the engine defaults. In `searchText`, a NaN or infinity threw `TalaDBException` at call time. Engine v0.13.4 rejects malformed search options in any case. Valid options behave as before.
 
 ## 0.2.3 — 2026-11-21
 
