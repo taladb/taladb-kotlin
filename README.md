@@ -24,6 +24,11 @@ dependencies {
 }
 ```
 
+**Do not use `0.12.1`.** It was published to Maven Central by mistake and is an
+older build (SDK 0.1.1), but its higher number makes it look like the latest.
+Use the exact version above, not `+` or `latest.release`, and ignore `0.12.1`
+if Dependabot or Renovate suggests it.
+
 Requires `minSdk` 24. The AAR ships `arm64-v8a`, `armeabi-v7a` and `x86_64`,
 all 16 KB page aligned, as Google Play requires for apps targeting Android 15+.
 
