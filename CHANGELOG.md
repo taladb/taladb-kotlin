@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2027-01-01
+
+- Built on TalaDB engine v0.14.0. No API, storage format or C ABI change (ABI 2): databases written by 0.3.0 open unchanged, and 0.3.0 can still open them afterwards. Details: [engine changelog](https://github.com/taladb/taladb/blob/main/CHANGELOG.md#0140--2027-01-01).
+- The engine's new backup and restore functions are not available in this package. They make the native library about 7% larger (arm64-v8a: 3.5 MB to 3.7 MB).
+- Tests: 12 new tests cover vector query options, decoding of index and build states, argument checks, grouping, and building a vector index by hand. Thanks to [@diversity-health-networx](https://github.com/diversity-health-networx) ([#22](https://github.com/taladb/taladb-kotlin/pull/22)).
+
 ## 0.3.0 — 2026-12-05
 
 - Built on TalaDB engine v0.13.4, a reliability release. It fixes index operations that could act on another collection's index, makes writers take turns again, and stops long-running processes from running out of table names after many HNSW rebuilds. With two or more concurrent writers under `flushEveryWrite = false`, total write throughput is back at 0.13.1 levels, lower than in 0.2.3. No storage format or C ABI change (ABI 2); no index rebuild needed. Details: [engine changelog](https://github.com/taladb/taladb/blob/main/CHANGELOG.md#0134--2026-12-05).
